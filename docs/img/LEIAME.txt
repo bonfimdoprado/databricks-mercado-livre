@@ -1,0 +1,9 @@
+Prints usados no README. Salve cada imagem aqui com EXATAMENTE estes nomes:
+
+01_job_pedidos.png     aba Tasks do job mercado_livre_pedidos (o fluxo das tarefas)
+02_job_frete.png       aba Tasks do job mercado_livre_frete
+03_execucoes.png       aba Runs com as execuções verdes
+04_lineage.png         Lineage (Catalog) de uma tabela gold, mostrando da origem até a gold
+05_painel.png          tela do painel em Databricks Apps
+
+Antes de salvar, esconda: e-mail da conta, endereço do workspace, IDs de execução e, se preferir, os valores em reais da loja.

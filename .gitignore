@@ -1,0 +1,28 @@
+# Segredos e credenciais: nunca devem ir para o GitHub
+.env
+*.env
+secrets/
+*.pem
+*.key
+
+# Dados baixados ou exportados
+*.csv
+*.parquet
+*.json
+*.xlsx
+*.dbc
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Sistema e editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Databricks
+.databricks/

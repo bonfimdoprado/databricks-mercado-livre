@@ -1,0 +1,5 @@
+command: ["streamlit", "run", "painel.py"]
+env:
+  # o Databricks entrega aqui o ID do warehouse da chave "sql-warehouse" (Settings > Resources)
+  - name: DATABRICKS_WAREHOUSE_ID
+    valueFrom: sql-warehouse
