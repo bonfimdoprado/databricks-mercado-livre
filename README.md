@@ -1,12 +1,12 @@
-# Lakehouse da Loja · Mercado Livre (Databricks)
+# Lakehouse da Loja · Mercado Livre e Tray (Databricks)
 
 ## Descrição do Projeto
 
-Este projeto realiza a extração, o tratamento e a análise dos dados de uma loja no Mercado Livre, usando **somente a API oficial** do Mercado Livre e o **Databricks** (plano Free Edition, computação Serverless). Os dados passam por uma arquitetura em camadas (**raw → bronze → silver → gold**), rodam todos os dias de forma automática por **Jobs** e são consumidos por um painel feito em **Databricks Apps** (Streamlit).
+Este projeto realiza a extração, o tratamento e a análise dos dados de uma loja que vende no Mercado Livre e na Tray, usando a **API oficial** do Mercado Livre, relatórios exportados da Tray e o **Databricks** (plano Free Edition, computação Serverless). Os dados passam por uma arquitetura em camadas (**raw → bronze → silver → gold**), são atualizados por **Jobs** (automáticos no Mercado Livre, sob demanda na Tray) e consumidos por um painel feito em **Databricks Apps** (Streamlit).
 
 É um projeto pessoal de aprendizado, feito passo a passo, com dados reais de uma loja pequena. Nenhum dado pessoal de cliente é guardado nas camadas de análise nem publicado neste repositório.
 
-O repositório foi pensado para receber **novas fontes de dados** no futuro: cada fonte fica em uma pasta própria (hoje, `mercado_livre/`).
+O repositório foi pensado para receber **novas fontes de dados** no futuro: cada fonte fica em uma pasta própria (hoje, `mercado_livre/` e `tray/`) e as funções comuns ficam em `comum/`.
 
 ## Tecnologia
 
@@ -14,19 +14,22 @@ Os softwares e recursos utilizados neste projeto foram:
 
 - Databricks Free Edition (Serverless)
 - Unity Catalog, Volumes e tabelas Delta
-- Databricks Jobs (agendamento e alerta de falha)
+- Databricks Jobs (agendamento, execução sob demanda e alerta de falha)
 - Databricks Apps
 - Python 3 e Spark SQL
+- Leitura de planilhas Excel (`.xlsx`) com pandas e openpyxl
 
 ## Serviços usados
 
 - API oficial do Mercado Livre (OAuth 2.0)
+- Relatórios exportados do painel da Tray (`.xlsx`)
 - GitHub
 
 ## Bibliotecas Python
 
 - Requests
 - Pandas
+- openpyxl
 - Streamlit
 - databricks-sql-connector
 - databricks-sdk
@@ -37,7 +40,8 @@ Os softwares e recursos utilizados neste projeto foram:
 
 ```mermaid
 flowchart LR
-    A[API do Mercado Livre] --> B[(raw: arquivos JSON no Volume)]
+    A[API do Mercado Livre] --> B[(raw: arquivos no Volume)]
+    T[Relatório da Tray em Excel] --> B
     B --> C[bronze: tabelas Delta]
     C --> D[silver: dados limpos, sem duplicidade]
     D --> E[gold: tabelas de análise]
@@ -120,12 +124,13 @@ As regras completas estão em [`docs/regras_de_negocio.md`](docs/regras_de_negoc
 
 ### 7 - Jobs
 
-Dois jobs rodam todos os dias, com alerta de falha por e-mail:
+Dois jobs do Mercado Livre rodam todos os dias, com alerta de falha por e-mail, e um job da Tray roda sob demanda:
 
 | Job | Horário | Tarefas |
 |---|---|---|
 | `mercado_livre_pedidos` | 18:00 | ingestão → bronze → silver → gold de pedidos |
 | `mercado_livre_frete` | 18:30 | ingestão do frete → bronze → silver → gold de faturamento |
+| `tray_vendas` | sob demanda (sem agendamento) | bronze → silver → gold de vendas da Tray |
 
 O job de frete roda depois porque precisa dos pedidos já atualizados, e a gold de faturamento precisa dos dois.
 
@@ -147,6 +152,19 @@ O painel em Streamlit lê **somente o schema `gold`**: o app roda com uma identi
 
 O código está em [`mercado_livre/app/`](mercado_livre/app/).
 
+### 9 - Tray (vendas por período)
+
+A API da Tray exige chaves de aplicativo liberadas pela própria Tray, então a fonte é o relatório **"Vendas por período"**, exportado do painel da loja em `.xlsx` (uma linha por dia). A pasta `tray/vendas/` repete o desenho em camadas:
+
+- **raw:** o arquivo `.xlsx` guardado como foi baixado, em um Volume (`loja_tray`).
+- **bronze:** cada arquivo novo é acrescentado à tabela, com todas as colunas em texto, o período do relatório (lido do título da planilha) e o nome do arquivo. O notebook compara os arquivos da pasta com os já carregados, então só lê o que é novo.
+- **silver:** converte os tipos (data, inteiros e decimais) e para com erro se alguma data aparecer duas vezes, em vez de gravar duplicado.
+- **gold:** faturamento mensal da Tray (pedidos, vendas, cancelados, ticket médio e conversão).
+
+A carga é **incremental por arquivo**: cada exportação começa no dia seguinte ao último dia já carregado e vai até ontem. O job `tray_vendas` não tem horário; ele é executado depois de subir um arquivo novo, e cada execução é uma entrega.
+
+O relatório da Tray é agregado por dia e não traz frete nem tarifa, então a Tray tem **faturamento, mas não valor líquido nem margem**. Em alguns dias existem pedidos que não estão pagos nem cancelados; a gold os mostra em `pedidos_outros_status`.
+
 ## Regras de negócio importantes
 
 - Só pedidos com status `paid` entram no faturamento. Cancelados ficam com valor líquido zero.
@@ -154,6 +172,7 @@ O código está em [`mercado_livre/app/`](mercado_livre/app/).
 - O frete é por envio e é rateado entre os pedidos pagos do mesmo envio, proporcionalmente ao valor.
 - O número do pedido que aparece no painel do Mercado Livre é o `pack_id`.
 - O painel do Mercado Livre inclui os pedidos cancelados nas vendas brutas; as tabelas gold deste projeto não.
+- Na Tray, o faturamento é o "Valor das vendas" do relatório (sem cancelados). As regras completas da Tray estão em [`docs/regras_de_negocio.md`](docs/regras_de_negocio.md).
 
 ## Estrutura do repositório
 
@@ -164,14 +183,18 @@ O código está em [`mercado_livre/app/`](mercado_livre/app/).
 │   ├── regras_de_negocio.md
 │   ├── dicionario_de_dados.md
 │   └── img/                       prints usados neste README
-└── mercado_livre/                 uma pasta por fonte de dados
-    ├── 00_setup                   catálogo, schemas e volume
-    ├── 01_autorizacao_mercadolivre
-    ├── 02_funcoes                 renovação do token e funções comuns
-    ├── pedidos/                   ingestão, bronze, silver e gold de pedidos
-    ├── valor_frete/               ingestão, bronze e silver do frete
-    ├── faturamento/               gold que cruza pedidos e frete
-    └── app/                       painel em Databricks Apps
+├── comum/                         funções usadas por mais de uma fonte
+│   └── 01_funcoes                 ex.: padronização de nomes de coluna
+├── mercado_livre/                 uma pasta por fonte de dados
+│   ├── 00_setup                   catálogo, schemas e volume
+│   ├── 01_autorizacao_mercadolivre
+│   ├── 02_funcoes                 renovação do token e funções do Mercado Livre
+│   ├── pedidos/                   ingestão, bronze, silver e gold de pedidos
+│   ├── valor_frete/               ingestão, bronze e silver do frete
+│   ├── faturamento/               gold que cruza pedidos e frete
+│   └── app/                       painel em Databricks Apps
+└── tray/
+    └── vendas/                    bronze, silver e gold do relatório de vendas
 ```
 
 ## Como reproduzir
@@ -183,8 +206,15 @@ O código está em [`mercado_livre/app/`](mercado_livre/app/).
 5. Crie os dois jobs (veja a tabela da seção 7) e agende.
 6. Crie um app em **Databricks Apps**, adicione o SQL warehouse como recurso, dê permissão de leitura no schema `gold` à service principal do app e publique os arquivos de `mercado_livre/app/`.
 
+Para a Tray:
+
+7. Crie o catálogo `loja_tray` (schemas `bronze`, `silver`, `gold`, `config`) e o Volume `loja_tray.bronze.raw`, e importe as pastas `comum/` e `tray/`.
+8. Exporte o relatório "Vendas por período" do painel da Tray e suba o `.xlsx` em `/Volumes/loja_tray/bronze/raw/vendas_por_periodo/`.
+9. Crie o job `tray_vendas` (bronze → silver → gold, sem agendamento) e execute-o a cada arquivo novo. O próximo arquivo começa no dia seguinte ao último dia carregado.
+
 ## Próximos passos
 
-- Novas fontes de dados em pastas próprias (cada uma com sua ingestão, bronze, silver e gold).
+- Consolidar os canais: uma tabela única de faturamento com a coluna `canal_vendas` (Mercado Livre e Tray), para o painel filtrar e comparar os canais.
+- Mais fontes de dados em pastas próprias (cada uma com sua ingestão, bronze, silver e gold).
 - Mais indicadores no painel: preço por cartão, cancelamentos e filtro de período.
 - Custo dos produtos, para chegar ao lucro por anúncio.

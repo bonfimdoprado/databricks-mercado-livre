@@ -96,3 +96,54 @@ Uma linha por mês.
 | `anuncios_parados` | um anúncio | `primeira_venda`, `ultima_venda`, `dias_sem_vender`, `pedidos_ultimos_90_dias` |
 | `tipo_anuncio` | mês + tipo de anúncio | `pedidos`, `unidades`, `faturamento`, `preco_medio_item`, `tarifas`, `tarifa_pct` |
 | `categorias` | mês + categoria | `pedidos`, `unidades`, `faturamento`, `tarifas` |
+
+---
+
+# Catálogo `loja_tray`
+
+Schemas: `bronze`, `silver`, `gold` e `config`. Fonte: relatório "Vendas por período" da Tray (um dia por linha).
+
+## bronze.vendas_por_periodo
+
+Uma linha por dia de cada arquivo carregado. Todas as colunas de dados são texto, exatamente como vieram.
+
+| Coluna | Descrição |
+|---|---|
+| `dia`, `quantidade_de_pedidos`, `valor_dos_pedidos`, `quantidade_de_vendas`, `valor_das_vendas`, `quantidade_de_pedidos_cancelados`, `valor_pedidos_cancelados`, `conversao_venda` | Colunas do relatório, com nomes sem acento e sem espaço |
+| `periodo_inicio`, `periodo_fim` | Período do relatório, lido do título da planilha |
+| `arquivo_origem` | Nome do arquivo `.xlsx` |
+| `carregado_em` | Momento da carga |
+
+## silver.vendas
+
+Uma linha por dia.
+
+| Coluna | Descrição |
+|---|---|
+| `data` | Dia |
+| `pedidos` | Pedidos do dia (qualquer status) |
+| `vendas` | Pedidos vendidos (pagos) |
+| `ped_cancelados` | Pedidos cancelados |
+| `vl_pedidos` | Valor de todos os pedidos |
+| `vl_vendas` | Valor das vendas (o faturamento) |
+| `vl_cancelados` | Valor dos pedidos cancelados |
+| `conversao_pct` | Vendas ÷ pedidos × 100, como o relatório entrega |
+| `arquivo_origem`, `carregado_em` | Origem do dado |
+
+## gold.faturamento_mensal
+
+Uma linha por mês.
+
+| Coluna | Descrição |
+|---|---|
+| `mes` | Primeiro dia do mês |
+| `pedidos` | Todos os pedidos |
+| `pedidos_pagos` | Pedidos vendidos |
+| `pedidos_cancelados` | Pedidos cancelados |
+| `pedidos_outros_status` | Pedidos que não estão pagos nem cancelados |
+| `faturamento` | Valor das vendas |
+| `valor_cancelado` | Valor dos pedidos cancelados |
+| `valor_outros_status` | Valor dos pedidos em outros status |
+| `ticket_medio` | Faturamento ÷ pedidos pagos |
+| `conversao_pct` | Pedidos pagos ÷ pedidos × 100 |
+

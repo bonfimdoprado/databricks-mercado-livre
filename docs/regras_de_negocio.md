@@ -34,6 +34,17 @@ Decisões tomadas no projeto e o motivo de cada uma.
 - **Janela da API.** A API de pedidos devolve cerca de 12 meses de histórico.
 - **Somente endpoints oficiais** do Mercado Livre.
 
+## Tray (vendas por período)
+
+- **De onde vem.** Relatório "Vendas por período" exportado do painel da loja na Tray (arquivo `.xlsx`). A API da Tray exige chaves de aplicativo liberadas pela Tray, que não foram obtidas, por isso a carga é por arquivo.
+- **Um dia por linha.** O relatório é agregado por dia: não traz pedido, produto, frete nem tarifa. Por isso a Tray só tem faturamento, não tem valor líquido nem margem.
+- **Faturamento.** `Valor das vendas` é o faturamento da Tray (vendas pagas, sem cancelados), equivalente ao `faturamento` do Mercado Livre.
+- **Pedidos em outros status.** Em alguns dias, `pedidos` é maior que `vendas + cancelados`: são pedidos que não estão pagos nem cancelados. O relatório não informa o status deles. A gold mostra essa diferença em `pedidos_outros_status` e `valor_outros_status`, em vez de escondê-la.
+- **Carga incremental.** Cada arquivo novo cobre só os dias seguintes ao último dia já carregado (`MAX(data)` da silver) e vai até **ontem**, nunca até hoje (o dia corrente ainda está incompleto). O relatório pode não trazer os últimos dias do período pedido, então o próximo arquivo sempre começa no dia seguinte ao último que está na silver.
+- **Sem duplicidade.** Se alguma data aparecer duas vezes, a silver para com erro em vez de gravar. Isso acontece quando os períodos de dois arquivos se sobrepõem.
+- **Arquivo original intocado.** O `.xlsx` é guardado como foi baixado; a bronze lê tudo como texto e a conversão de tipos acontece na silver.
+- **Limite do dado.** Pedidos cancelados ou pagos depois da exportação não corrigem dias já carregados.
+
 ## Segurança
 
 - Nenhum segredo no código ou nos notebooks publicados.
