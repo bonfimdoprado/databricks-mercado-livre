@@ -130,22 +130,7 @@ Uma linha por dia.
 | `conversao_pct` | Vendas ÷ pedidos × 100, como o relatório entrega |
 | `arquivo_origem`, `carregado_em` | Origem do dado |
 
-## gold.faturamento_mensal
-
-Uma linha por mês.
-
-| Coluna | Descrição |
-|---|---|
-| `mes` | Primeiro dia do mês |
-| `pedidos` | Todos os pedidos |
-| `pedidos_pagos` | Pedidos vendidos |
-| `pedidos_cancelados` | Pedidos cancelados |
-| `pedidos_outros_status` | Pedidos que não estão pagos nem cancelados |
-| `faturamento` | Valor das vendas |
-| `valor_cancelado` | Valor dos pedidos cancelados |
-| `valor_outros_status` | Valor dos pedidos em outros status |
-| `ticket_medio` | Faturamento ÷ pedidos pagos |
-| `conversao_pct` | Pedidos pagos ÷ pedidos × 100 |
+O faturamento mensal da Tray fica em `loja_geral.gold.faturamento_mensal`, junto com o dos outros canais. O schema `gold` deste catálogo está reservado para tabelas só da Tray.
 
 ---
 

@@ -146,7 +146,7 @@ Dois jobs do Mercado Livre rodam todos os dias, com alerta de falha por e-mail, 
 |---|---|---|
 | `mercado_livre_pedidos` | 18:00 | ingestão → bronze → silver → gold de pedidos |
 | `mercado_livre_frete` | 18:05 | ingestão do frete → bronze → silver → gold de faturamento do Mercado Livre → faturamento geral |
-| `tray_faturamento` | sob demanda (sem agendamento) | bronze → silver → gold de vendas da Tray → faturamento geral |
+| `tray_faturamento` | sob demanda (sem agendamento) | bronze → silver de vendas da Tray → faturamento geral |
 
 O job de frete roda depois porque precisa dos pedidos já atualizados, e a gold de faturamento precisa dos dois. Os jobs `mercado_livre_frete` e `tray_faturamento` terminam na mesma etapa, `gold_faturamento_geral`: qualquer canal que receba dados novos atualiza a tabela unificada.
 
@@ -172,16 +172,16 @@ O código está em [`mercado_livre/app/`](mercado_livre/app/).
 
 ### 9 - Tray (vendas por período)
 
-A API da Tray exige chaves de aplicativo liberadas pela própria Tray, então a fonte é o relatório **"Vendas por período"**, exportado do painel da loja em `.xlsx` (uma linha por dia). A pasta `tray/vendas/` repete o desenho em camadas:
+A API da Tray exige chaves de aplicativo liberadas pela própria Tray, então a fonte é o relatório **"Vendas por período"**, exportado do painel da loja em `.xlsx` (uma linha por dia). A pasta `tray/vendas/` segue o mesmo desenho em camadas:
 
 - **raw:** o arquivo `.xlsx` guardado como foi baixado, em um Volume (`loja_tray`).
 - **bronze:** cada arquivo novo é acrescentado à tabela, com todas as colunas em texto, o período do relatório (lido do título da planilha) e o nome do arquivo. O notebook compara os arquivos da pasta com os já carregados, então só lê o que é novo.
 - **silver:** converte os tipos (data, inteiros e decimais) e para com erro se alguma data aparecer duas vezes, em vez de gravar duplicado.
-- **gold:** faturamento mensal da Tray (pedidos, vendas, cancelados, ticket médio e conversão).
+- **gold:** a Tray não tem uma gold própria; o faturamento mensal dela é calculado junto com o dos outros canais, em `loja_geral` (seção 10).
 
 A carga é **incremental por arquivo**: cada exportação começa no dia seguinte ao último dia já carregado e vai até ontem. O job `tray_faturamento` não tem horário; ele é executado depois de subir um arquivo novo, e cada execução é uma entrega.
 
-O relatório da Tray é agregado por dia e não traz frete nem tarifa, então a Tray tem **faturamento, mas não valor líquido nem margem**. Em alguns dias existem pedidos que não estão pagos nem cancelados; a gold os mostra em `pedidos_outros_status`.
+O relatório da Tray é agregado por dia e não traz frete nem tarifa, então a Tray tem **faturamento, mas não valor líquido nem margem**. Em alguns dias existem pedidos que não estão pagos nem cancelados; a tabela unificada os mostra em `pedidos_outros_status`.
 
 ### 10 - Canais unificados (`loja_geral`)
 
@@ -194,7 +194,7 @@ O notebook `gold_faturamento_geral` junta os canais em duas tabelas:
 
 - a coluna `canal_vendas` identifica a origem, então um canal novo (como a Shopee) entra com mais um `UNION ALL`;
 - o que a Tray não informa (unidades, tarifas, frete e valor líquido) fica **nulo**, e não zero, para não parecer que o custo foi zero;
-- a última célula é uma **conferência**: compara o Mercado Livre da tabela unificada com a gold original e só devolve linhas se houver diferença em pedidos, faturamento ou valor líquido.
+- a última célula é uma **conferência**: compara o Mercado Livre da tabela unificada com a gold do Mercado Livre e só devolve linhas se houver diferença em pedidos, faturamento ou valor líquido.
 
 ![Lineage dos canais unificados](docs/img/09_lineage_geral.png)
 
@@ -238,7 +238,7 @@ As consultas do painel estão em [`loja_geral/painel/consultas_painel.sql`](loja
 │   ├── faturamento/               gold que cruza pedidos e frete
 │   └── app/                       painel em Databricks Apps
 ├── tray/
-│   └── vendas/                    bronze, silver e gold do relatório de vendas
+│   └── vendas/                    bronze e silver do relatório de vendas
 └── loja_geral/                    união dos canais
     ├── 00_setup                   catálogo e schemas
     ├── faturamento/               vendas diárias e faturamento mensal de todos os canais
