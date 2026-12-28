@@ -44,6 +44,17 @@ Decisões tomadas no projeto e o motivo de cada uma.
 - **Sem duplicidade.** Se alguma data aparecer duas vezes, a silver para com erro em vez de gravar. Isso acontece quando os períodos de dois arquivos se sobrepõem.
 - **Arquivo original intocado.** O `.xlsx` é guardado como foi baixado; a bronze lê tudo como texto e a conversão de tipos acontece na silver.
 - **Limite do dado.** Pedidos cancelados ou pagos depois da exportação não corrigem dias já carregados.
+- **Nome do arquivo.** A bronze reconhece o que já foi carregado pelo nome do arquivo. Um arquivo corrigido, mas com o mesmo nome, é ignorado; para recarregar, é preciso apagar antes as linhas do arquivo antigo na bronze.
+
+## Canais unificados (`loja_geral`)
+
+- **Uma linha por dia e canal.** `silver.vendas_diarias` usa as mesmas colunas para todos os canais; `canal_vendas` diz de onde veio.
+- **Nulo não é zero.** Unidades, tarifas, frete e valor líquido ficam nulos na Tray, porque o relatório não informa. Zero indicaria que não houve custo.
+- **Mensal calculado do diário.** `gold.faturamento_mensal` soma a tabela diária, então os dois níveis sempre batem.
+- **Conferência.** O notebook termina com uma consulta que compara o Mercado Livre unificado com `loja_ml.gold.faturamento_mensal`. O esperado é não devolver nenhuma linha.
+- **Comparação entre canais.** O valor da Tray parece incluir o frete pago pelo cliente, e o do Mercado Livre considera só os produtos. Os dois não são exatamente a mesma medida.
+- **Meta do mês.** Faturamento do mesmo mês do ano anterior + 20%, somando todos os canais.
+- **Dias sem venda.** No painel, os dias sem venda do Mercado Livre aparecem como zero até a data da última extração. Na Tray, um dia sem linha significa relatório ainda não carregado.
 
 ## Segurança
 

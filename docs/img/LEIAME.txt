@@ -5,5 +5,9 @@ Prints usados no README. Salve cada imagem aqui com EXATAMENTE estes nomes:
 03_execucoes.png       aba Runs com as execuções verdes
 04_lineage.png         Lineage (Catalog) de uma tabela gold, mostrando da origem até a gold
 05_painel.png          tela do painel em Databricks Apps
+06_job_tray.png        aba Tasks do job tray_faturamento
+07_painel_mensal.png   painel de vendas (AI/BI Dashboards), aba Mensal
+08_painel_diario.png   painel de vendas (AI/BI Dashboards), aba Diário
+09_lineage_geral.png   Lineage de loja_geral.silver.vendas_diarias
 
 Antes de salvar, esconda: e-mail da conta, endereço do workspace, IDs de execução e, se preferir, os valores em reais da loja.

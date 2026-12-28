@@ -2,11 +2,23 @@
 
 ## Descrição do Projeto
 
-Este projeto realiza a extração, o tratamento e a análise dos dados de uma loja que vende no Mercado Livre e na Tray, usando a **API oficial** do Mercado Livre, relatórios exportados da Tray e o **Databricks** (plano Free Edition, computação Serverless). Os dados passam por uma arquitetura em camadas (**raw → bronze → silver → gold**), são atualizados por **Jobs** (automáticos no Mercado Livre, sob demanda na Tray) e consumidos por um painel feito em **Databricks Apps** (Streamlit).
+Este projeto realiza a extração, o tratamento e a análise dos dados de uma loja que vende no Mercado Livre e na Tray, usando a **API oficial** do Mercado Livre, relatórios exportados da Tray e o **Databricks** (plano Free Edition, computação Serverless). Os dados passam por uma arquitetura em camadas (**raw → bronze → silver → gold**), são atualizados por **Jobs** (automáticos no Mercado Livre, sob demanda na Tray) e consumidos por dois painéis: um em **AI/BI Dashboards**, que junta os dois canais, e outro em **Databricks Apps** (Streamlit), com o detalhe do Mercado Livre.
 
 É um projeto pessoal de aprendizado, feito passo a passo, com dados reais de uma loja pequena. Nenhum dado pessoal de cliente é guardado nas camadas de análise nem publicado neste repositório.
 
-O repositório foi pensado para receber **novas fontes de dados** no futuro: cada fonte fica em uma pasta própria (hoje, `mercado_livre/` e `tray/`) e as funções comuns ficam em `comum/`.
+O repositório foi pensado para receber **novas fontes de dados** no futuro: cada fonte fica em uma pasta própria (hoje, `mercado_livre/` e `tray/`), a união dos canais fica em `loja_geral/` e as funções comuns ficam em `comum/`.
+
+![Painel de vendas](docs/img/07_painel_mensal.png)
+
+*Faturamento por mês e por canal. Os valores em reais foram cobertos de propósito.*
+
+### O que este projeto mostra
+
+- **Integração de fontes diferentes:** uma API com OAuth 2.0 e planilhas Excel chegam à mesma tabela, com as mesmas colunas.
+- **Carga incremental:** só entra o que é novo, sem apagar o histórico bruto.
+- **Qualidade de dados:** a silver da Tray para com erro se uma data se repetir, e uma consulta compara o total unificado com o total de origem.
+- **Automação:** jobs com etapas dependentes atualizam da extração até a tabela que alimenta o painel.
+- **Análise para decisão:** metas calculadas a partir do ano anterior, sazonalidade por dia e comparação entre canais.
 
 ## Tecnologia
 
@@ -15,6 +27,7 @@ Os softwares e recursos utilizados neste projeto foram:
 - Databricks Free Edition (Serverless)
 - Unity Catalog, Volumes e tabelas Delta
 - Databricks Jobs (agendamento, execução sob demanda e alerta de falha)
+- Databricks AI/BI Dashboards
 - Databricks Apps
 - Python 3 e Spark SQL
 - Leitura de planilhas Excel (`.xlsx`) com pandas e openpyxl
@@ -44,8 +57,11 @@ flowchart LR
     T[Relatório da Tray em Excel] --> B
     B --> C[bronze: tabelas Delta]
     C --> D[silver: dados limpos, sem duplicidade]
-    D --> E[gold: tabelas de análise]
-    E --> F[Painel em Databricks Apps]
+    D --> E[gold: tabelas de análise por canal]
+    D --> G[loja_geral: canais unificados]
+    E --> G
+    E --> F[Painel do Mercado Livre em Databricks Apps]
+    G --> H[Painel de vendas em AI/BI Dashboards]
 ```
 
 | Camada | O que guarda | Como é construída |
@@ -129,14 +145,16 @@ Dois jobs do Mercado Livre rodam todos os dias, com alerta de falha por e-mail, 
 | Job | Horário | Tarefas |
 |---|---|---|
 | `mercado_livre_pedidos` | 18:00 | ingestão → bronze → silver → gold de pedidos |
-| `mercado_livre_frete` | 18:30 | ingestão do frete → bronze → silver → gold de faturamento |
-| `tray_vendas` | sob demanda (sem agendamento) | bronze → silver → gold de vendas da Tray |
+| `mercado_livre_frete` | 18:05 | ingestão do frete → bronze → silver → gold de faturamento do Mercado Livre → faturamento geral |
+| `tray_faturamento` | sob demanda (sem agendamento) | bronze → silver → gold de vendas da Tray → faturamento geral |
 
-O job de frete roda depois porque precisa dos pedidos já atualizados, e a gold de faturamento precisa dos dois.
+O job de frete roda depois porque precisa dos pedidos já atualizados, e a gold de faturamento precisa dos dois. Os jobs `mercado_livre_frete` e `tray_faturamento` terminam na mesma etapa, `gold_faturamento_geral`: qualquer canal que receba dados novos atualiza a tabela unificada.
 
 ![Job de pedidos](docs/img/01_job_pedidos.png)
 
 ![Job de frete](docs/img/02_job_frete.png)
+
+![Job da Tray](docs/img/06_job_tray.png)
 
 ![Histórico de execuções](docs/img/03_execucoes.png)
 
@@ -144,7 +162,7 @@ O **Lineage** do Unity Catalog mostra o caminho de cada tabela, da origem até a
 
 ![Lineage](docs/img/04_lineage.png)
 
-### 8 - Painel (Databricks Apps)
+### 8 - Painel do Mercado Livre (Databricks Apps)
 
 O painel em Streamlit lê **somente o schema `gold`**: o app roda com uma identidade própria (service principal) que só tem permissão de leitura nessas tabelas. Mostra faturamento, tarifas, frete, valor líquido e margem, o comparativo mês a mês e a tabela de resumo.
 
@@ -161,9 +179,35 @@ A API da Tray exige chaves de aplicativo liberadas pela própria Tray, então a 
 - **silver:** converte os tipos (data, inteiros e decimais) e para com erro se alguma data aparecer duas vezes, em vez de gravar duplicado.
 - **gold:** faturamento mensal da Tray (pedidos, vendas, cancelados, ticket médio e conversão).
 
-A carga é **incremental por arquivo**: cada exportação começa no dia seguinte ao último dia já carregado e vai até ontem. O job `tray_vendas` não tem horário; ele é executado depois de subir um arquivo novo, e cada execução é uma entrega.
+A carga é **incremental por arquivo**: cada exportação começa no dia seguinte ao último dia já carregado e vai até ontem. O job `tray_faturamento` não tem horário; ele é executado depois de subir um arquivo novo, e cada execução é uma entrega.
 
 O relatório da Tray é agregado por dia e não traz frete nem tarifa, então a Tray tem **faturamento, mas não valor líquido nem margem**. Em alguns dias existem pedidos que não estão pagos nem cancelados; a gold os mostra em `pedidos_outros_status`.
+
+### 10 - Canais unificados (`loja_geral`)
+
+O notebook `gold_faturamento_geral` junta os canais em duas tabelas:
+
+| Tabela | O que guarda |
+|---|---|
+| `loja_geral.silver.vendas_diarias` | Uma linha por dia e canal, com as mesmas colunas para todos |
+| `loja_geral.gold.faturamento_mensal` | O resumo por mês e canal, calculado a partir da tabela diária |
+
+- a coluna `canal_vendas` identifica a origem, então um canal novo (como a Shopee) entra com mais um `UNION ALL`;
+- o que a Tray não informa (unidades, tarifas, frete e valor líquido) fica **nulo**, e não zero, para não parecer que o custo foi zero;
+- a última célula é uma **conferência**: compara o Mercado Livre da tabela unificada com a gold original e só devolve linhas se houver diferença em pedidos, faturamento ou valor líquido.
+
+![Lineage dos canais unificados](docs/img/09_lineage_geral.png)
+
+### 11 - Painel de vendas (AI/BI Dashboards)
+
+O painel lê as tabelas unificadas e tem filtros de canal e de período em duas abas:
+
+- **Mensal:** faturamento, pedidos e ticket médio, barras empilhadas por canal com uma linha de referência, a meta do mês (mesmo mês do ano anterior + 20%) e quanto falta vender por dia para chegar nela.
+- **Diário:** quantidade de vendas e faturamento por dia, um calendário de vendas em mapa de calor, vendas por dia da semana e produtos mais vendidos (por enquanto, só do Mercado Livre).
+
+![Painel de vendas, aba Diário](docs/img/08_painel_diario.png)
+
+As consultas do painel estão em [`loja_geral/painel/consultas_painel.sql`](loja_geral/painel/consultas_painel.sql).
 
 ## Regras de negócio importantes
 
@@ -193,8 +237,12 @@ O relatório da Tray é agregado por dia e não traz frete nem tarifa, então a 
 │   ├── valor_frete/               ingestão, bronze e silver do frete
 │   ├── faturamento/               gold que cruza pedidos e frete
 │   └── app/                       painel em Databricks Apps
-└── tray/
-    └── vendas/                    bronze, silver e gold do relatório de vendas
+├── tray/
+│   └── vendas/                    bronze, silver e gold do relatório de vendas
+└── loja_geral/                    união dos canais
+    ├── 00_setup                   catálogo e schemas
+    ├── faturamento/               vendas diárias e faturamento mensal de todos os canais
+    └── painel/                    consultas do painel de vendas
 ```
 
 ## Como reproduzir
@@ -210,11 +258,17 @@ Para a Tray:
 
 7. Crie o catálogo `loja_tray` (schemas `bronze`, `silver`, `gold`, `config`) e o Volume `loja_tray.bronze.raw`, e importe as pastas `comum/` e `tray/`.
 8. Exporte o relatório "Vendas por período" do painel da Tray e suba o `.xlsx` em `/Volumes/loja_tray/bronze/raw/vendas_por_periodo/`.
-9. Crie o job `tray_vendas` (bronze → silver → gold, sem agendamento) e execute-o a cada arquivo novo. O próximo arquivo começa no dia seguinte ao último dia carregado.
+9. Crie o job `tray_faturamento` (sem agendamento) e execute-o a cada arquivo novo. O próximo arquivo começa no dia seguinte ao último dia carregado e precisa ter um **nome diferente** dos anteriores.
+
+Para os canais unificados:
+
+10. Importe a pasta `loja_geral/`, rode `00_setup` e depois `faturamento/gold_faturamento_geral`.
+11. Coloque `gold_faturamento_geral` como última etapa dos jobs `mercado_livre_frete` e `tray_faturamento`.
+12. Crie um dashboard em **AI/BI Dashboards** com as consultas de `loja_geral/painel/consultas_painel.sql`.
 
 ## Próximos passos
 
-- Consolidar os canais: uma tabela única de faturamento com a coluna `canal_vendas` (Mercado Livre e Tray), para o painel filtrar e comparar os canais.
-- Mais fontes de dados em pastas próprias (cada uma com sua ingestão, bronze, silver e gold).
-- Mais indicadores no painel: preço por cartão, cancelamentos e filtro de período.
+- Incluir a Shopee como terceiro canal, quando o acesso à API for liberado.
+- Trazer os produtos vendidos na Tray, para o ranking de produtos cobrir todos os canais.
+- Mais indicadores no painel: preço por cartão e cancelamentos.
 - Custo dos produtos, para chegar ao lucro por anúncio.

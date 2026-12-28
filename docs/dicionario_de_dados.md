@@ -147,3 +147,35 @@ Uma linha por mês.
 | `ticket_medio` | Faturamento ÷ pedidos pagos |
 | `conversao_pct` | Pedidos pagos ÷ pedidos × 100 |
 
+---
+
+# Catálogo `loja_geral`
+
+Schemas: `silver` e `gold`. Une as vendas de todos os canais.
+
+## silver.vendas_diarias
+
+Uma linha por dia e canal.
+
+| Coluna | Descrição |
+|---|---|
+| `canal_vendas` | Canal de origem (`mercado_livre` ou `tray`) |
+| `data` | Dia da venda |
+| `pedidos` | Todos os pedidos |
+| `pedidos_pagos` | Pedidos pagos |
+| `pedidos_cancelados` | Pedidos cancelados |
+| `pedidos_outros_status` | Pedidos que não estão pagos nem cancelados |
+| `faturamento` | Valor dos pedidos pagos |
+| `valor_cancelado` | Valor dos pedidos cancelados |
+| `unidades`, `tarifas`, `frete`, `valor_liquido` | Só do Mercado Livre; nulos na Tray |
+| `pagos_sem_frete` | Pedidos pagos ainda sem frete consultado; nulo na Tray |
+
+## gold.faturamento_mensal
+
+Uma linha por mês e canal. Tem as mesmas medidas de `silver.vendas_diarias`, somadas por mês, e mais:
+
+| Coluna | Descrição |
+|---|---|
+| `mes` | Primeiro dia do mês |
+| `ticket_medio` | Faturamento ÷ pedidos pagos |
+| `margem_pct` | Valor líquido ÷ faturamento × 100; nulo na Tray |
